@@ -1,0 +1,11 @@
+[package]
+name = "day-20-login-rate-limiter"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+argon2 = "0.6.0"
+axum = "0.8.9"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1.55.1", features = ["full"] }
