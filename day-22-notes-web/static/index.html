@@ -8,27 +8,40 @@
   body { font-family: sans-serif; max-width: 640px; margin: 2em auto; padding: 0 1em; }
   form { display: flex; flex-direction: column; gap: 0.5em; margin-bottom: 2em; }
   input, textarea, button { font: inherit; padding: 0.5em; }
+  .buttons { display: flex; gap: 0.5em; }
   .note { border: 1px solid #ccc; border-radius: 6px; padding: 0.8em; margin-bottom: 0.8em; }
   .note h3 { margin: 0 0 0.3em; }
   .note p { margin: 0 0 0.6em; white-space: pre-wrap; }
+  .note .buttons button { padding: 0.3em 0.8em; }
   .error { color: #b00020; }
 </style>
 </head>
 <body>
 <h1>Notes</h1>
 
-<form id="new-note">
+<form id="note-form">
   <input id="title" placeholder="Title" required>
   <textarea id="body" rows="3" placeholder="Write something..."></textarea>
-  <button type="submit">Add note</button>
+  <div class="buttons">
+    <button type="submit" id="submit-btn">Add note</button>
+    <button type="button" id="cancel-btn" hidden>Cancel</button>
+  </div>
   <p id="error" class="error"></p>
 </form>
 
 <div id="notes"></div>
 
 <script>
+  const form = document.getElementById("note-form");
+  const titleEl = document.getElementById("title");
+  const bodyEl = document.getElementById("body");
+  const submitBtn = document.getElementById("submit-btn");
+  const cancelBtn = document.getElementById("cancel-btn");
   const notesEl = document.getElementById("notes");
   const errorEl = document.getElementById("error");
+
+  let notes = [];        // notes loaded from the server
+  let editingId = null;  // id of the note being edited, or null when adding
 
   // Turns text into safe HTML, so a note cannot inject scripts into the page
   function escapeHtml(text) {
@@ -37,9 +50,17 @@
     return div.innerHTML;
   }
 
+  function resetForm() {
+    form.reset();
+    editingId = null;
+    submitBtn.textContent = "Add note";
+    cancelBtn.hidden = true;
+    errorEl.textContent = "";
+  }
+
   async function loadNotes() {
     const res = await fetch("/notes");
-    const notes = await res.json();
+    notes = await res.json();
     if (notes.length === 0) {
       notesEl.innerHTML = "<p>No notes yet.</p>";
       return;
@@ -48,33 +69,52 @@
       <div class="note">
         <h3>${escapeHtml(n.title)}</h3>
         <p>${escapeHtml(n.body)}</p>
-        <button onclick="deleteNote(${n.id})">Delete</button>
+        <div class="buttons">
+          <button onclick="startEdit(${n.id})">Edit</button>
+          <button onclick="deleteNote(${n.id})">Delete</button>
+        </div>
       </div>`).join("");
   }
 
-  document.getElementById("new-note").addEventListener("submit", async (event) => {
+  function startEdit(id) {
+    const note = notes.find(n => n.id === id);
+    if (!note) return;
+    editingId = id;
+    titleEl.value = note.title;
+    bodyEl.value = note.body;
+    submitBtn.textContent = "Save changes";
+    cancelBtn.hidden = false;
+    errorEl.textContent = "";
+    titleEl.focus();
+  }
+
+  async function deleteNote(id) {
+    await fetch(`/notes/${id}`, { method: "DELETE" });
+    if (editingId === id) resetForm();
+    loadNotes();
+  }
+
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     errorEl.textContent = "";
-    const res = await fetch("/notes", {
-      method: "POST",
+
+    // Same form does both jobs: PUT when editing, POST when adding
+    const isEdit = editingId !== null;
+    const res = await fetch(isEdit ? `/notes/${editingId}` : "/notes", {
+      method: isEdit ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: document.getElementById("title").value,
-        body: document.getElementById("body").value,
-      }),
+      body: JSON.stringify({ title: titleEl.value, body: bodyEl.value }),
     });
+
     if (!res.ok) {
       errorEl.textContent = await res.text();
       return;
     }
-    document.getElementById("new-note").reset();
+    resetForm();
     loadNotes();
   });
 
-  async function deleteNote(id) {
-    await fetch(`/notes/${id}`, { method: "DELETE" });
-    loadNotes();
-  }
+  cancelBtn.addEventListener("click", resetForm);
 
   loadNotes();
 </script>
