@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 2em auto; padding: 0 1em; }
+  form { display: flex; flex-direction: column; gap: 0.5em; margin-bottom: 2em; }
+  input, textarea, button { font: inherit; padding: 0.5em; }
+  .note { border: 1px solid #ccc; border-radius: 6px; padding: 0.8em; margin-bottom: 0.8em; }
+  .note h3 { margin: 0 0 0.3em; }
+  .note p { margin: 0 0 0.6em; white-space: pre-wrap; }
+  .error { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>Notes</h1>
+
+<form id="new-note">
+  <input id="title" placeholder="Title" required>
+  <textarea id="body" rows="3" placeholder="Write something..."></textarea>
+  <button type="submit">Add note</button>
+  <p id="error" class="error"></p>
+</form>
+
+<div id="notes"></div>
+
+<script>
+  const notesEl = document.getElementById("notes");
+  const errorEl = document.getElementById("error");
+
+  // Turns text into safe HTML, so a note cannot inject scripts into the page
+  function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  async function loadNotes() {
+    const res = await fetch("/notes");
+    const notes = await res.json();
+    if (notes.length === 0) {
+      notesEl.innerHTML = "<p>No notes yet.</p>";
+      return;
+    }
+    notesEl.innerHTML = notes.map(n => `
+      <div class="note">
+        <h3>${escapeHtml(n.title)}</h3>
+        <p>${escapeHtml(n.body)}</p>
+        <button onclick="deleteNote(${n.id})">Delete</button>
+      </div>`).join("");
+  }
+
+  document.getElementById("new-note").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    errorEl.textContent = "";
+    const res = await fetch("/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: document.getElementById("title").value,
+        body: document.getElementById("body").value,
+      }),
+    });
+    if (!res.ok) {
+      errorEl.textContent = await res.text();
+      return;
+    }
+    document.getElementById("new-note").reset();
+    loadNotes();
+  });
+
+  async function deleteNote(id) {
+    await fetch(`/notes/${id}`, { method: "DELETE" });
+    loadNotes();
+  }
+
+  loadNotes();
+</script>
+</body>
+</html>
