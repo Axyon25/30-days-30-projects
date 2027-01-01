@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phishing URL Checker</title>
+<style>
+  body { font-family: sans-serif; max-width: 640px; margin: 2em auto; padding: 0 1em; }
+  form { display: flex; gap: 0.5em; margin-bottom: 1.5em; }
+  input { flex: 1; font: inherit; padding: 0.5em; }
+  button { font: inherit; padding: 0.5em 1em; }
+  .result { border: 1px solid #ccc; border-radius: 6px; padding: 1em; }
+  .url { word-break: break-all; color: #444; }
+  .verdict { font-size: 1.3em; font-weight: bold; }
+  .low { color: #1b7f3b; }
+  .suspicious { color: #b26a00; }
+  .high { color: #b00020; }
+  ul { padding-left: 1.2em; }
+  .error { color: #b00020; }
+  .note { color: #666; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<h1>Phishing URL Checker</h1>
+
+<form id="check-form">
+  <input id="url" placeholder="https://example.com" required>
+  <button type="submit">Check</button>
+</form>
+
+<div id="result"></div>
+<p class="note">This is a rough heuristic. The link is never opened.</p>
+
+<script>
+  const resultEl = document.getElementById("result");
+
+  // Turns text into safe HTML, so a URL cannot inject scripts into the page
+  function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  function verdictClass(verdict) {
+    if (verdict === "LOW risk") return "low";
+    if (verdict === "SUSPICIOUS") return "suspicious";
+    return "high";
+  }
+
+  function renderReport(report) {
+    const flags = report.flags.length === 0
+      ? "<p>No red flags found.</p>"
+      : `<ul>${report.flags.map(f => `<li>+${f.points} ${escapeHtml(f.reason)}</li>`).join("")}</ul>`;
+
+    resultEl.innerHTML = `
+      <div class="result">
+        <p class="url">${escapeHtml(report.url)}</p>
+        <p class="verdict ${verdictClass(report.verdict)}">${escapeHtml(report.verdict)}</p>
+        <p>Score: ${report.score}</p>
+        ${flags}
+      </div>`;
+  }
+
+  document.getElementById("check-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const url = document.getElementById("url").value;
+
+    const res = await fetch("/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+
+    if (!res.ok) {
+      resultEl.innerHTML = `<p class="error">${escapeHtml(await res.text())}</p>`;
+      return;
+    }
+    renderReport(await res.json());
+  });
+</script>
+</body>
+</html>
