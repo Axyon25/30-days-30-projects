@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense Dashboard</title>
+<style>
+  body { font-family: sans-serif; max-width: 720px; margin: 2em auto; padding: 0 1em; }
+  .summary { font-size: 1.2em; background: #f3f6fb; border-radius: 8px; padding: 1em; margin-bottom: 1.5em; }
+  form { display: flex; gap: 0.5em; flex-wrap: wrap; }
+  input { font: inherit; padding: 0.5em; }
+  input[name="description"], #description { flex: 2; min-width: 160px; }
+  #amount { flex: 1; min-width: 100px; }
+  button { font: inherit; padding: 0.5em 1em; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1em; }
+  th, td { text-align: left; padding: 0.5em; border-bottom: 1px solid #ddd; }
+  .amount { text-align: right; }
+  .error { color: #b00020; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<h1>Expense Dashboard</h1>
+
+<div class="summary" id="summary">Loading...</div>
+
+<form id="expense-form">
+  <input id="description" placeholder="What did you spend on?" required>
+  <input id="amount" type="number" min="1" step="1" placeholder="Amount" required>
+  <button type="submit">Add expense</button>
+</form>
+<p id="error" class="error"></p>
+
+<table>
+  <thead>
+    <tr><th>Description</th><th class="amount">Amount</th><th></th></tr>
+  </thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<script>
+  const form = document.getElementById("expense-form");
+  const descriptionEl = document.getElementById("description");
+  const amountEl = document.getElementById("amount");
+  const errorEl = document.getElementById("error");
+  const rowsEl = document.getElementById("rows");
+  const summaryEl = document.getElementById("summary");
+
+  // Turns text into safe HTML, so a description cannot inject scripts into the page
+  function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  async function load() {
+    const [listRes, summaryRes] = await Promise.all([
+      fetch("/expenses"),
+      fetch("/summary"),
+    ]);
+    const expenses = await listRes.json();
+    const summary = await summaryRes.json();
+
+    const label = summary.count === 1 ? "expense" : "expenses";
+    summaryEl.textContent = `${summary.count} ${label}, total ₹${summary.total}`;
+
+    if (expenses.length === 0) {
+      rowsEl.innerHTML = `<tr><td colspan="3">No expenses yet.</td></tr>`;
+      return;
+    }
+
+    rowsEl.innerHTML = expenses.map(e => `
+      <tr>
+        <td>${escapeHtml(e.description)}</td>
+        <td class="amount">₹${e.amount}</td>
+        <td><button onclick="removeExpense(${e.id})">Delete</button></td>
+      </tr>`).join("");
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    errorEl.textContent = "";
+
+    const res = await fetch("/expenses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        description: descriptionEl.value,
+        amount: Number(amountEl.value),
+      }),
+    });
+
+    if (!res.ok) {
+      errorEl.textContent = await res.text();
+      return;
+    }
+    form.reset();
+    load();
+  });
+
+  async function removeExpense(id) {
+    await fetch(`/expenses/${id}`, { method: "DELETE" });
+    load();
+  }
+
+  load();
+</script>
+</body>
+</html>
